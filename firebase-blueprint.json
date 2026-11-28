@@ -1,0 +1,374 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User workspace membership pointer without PII",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["owner", "dispatcher", "driver", "staff"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII for a user account",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 160 },
+        "mobile": { "type": "string", "maxLength": 32 },
+        "emailVerified": { "type": "boolean" },
+        "phoneVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "emailVerified", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "RuralFlow AI business tenant workspace",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "business_type": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 140 },
+        "district": { "type": "string", "maxLength": 100 },
+        "state": { "type": "string", "maxLength": 100 },
+        "gstin": { "type": "string", "maxLength": 24 },
+        "address": { "type": "string", "maxLength": 300 },
+        "depot_lat": { "type": "number" },
+        "depot_lng": { "type": "number" },
+        "plan": { "type": "string", "enum": ["free", "growth", "business"] },
+        "onboarding_completed": { "type": "integer" },
+        "onboarding_step": { "type": "integer" },
+        "owner_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "business_type", "location", "depot_lat", "depot_lng", "plan", "onboarding_completed", "onboarding_step", "owner_id", "createdAt", "updatedAt"]
+    },
+    "BusinessMember": {
+      "title": "BusinessMember",
+      "description": "Member role and access status within a business",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "full_name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "mobile": { "type": "string", "maxLength": 32 },
+        "role": { "type": "string", "enum": ["owner", "dispatcher", "driver", "staff"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "full_name", "role", "status", "createdAt", "updatedAt"]
+    },
+    "BusinessCostSettings": {
+      "title": "BusinessCostSettings",
+      "description": "Configurable fuel, mileage, speed, and driver cost parameters",
+      "type": "object",
+      "properties": {
+        "fuel_price_per_liter": { "type": "number" },
+        "default_mileage_kmpl": { "type": "number" },
+        "driver_cost_per_trip": { "type": "number" },
+        "driver_cost_per_hour": { "type": "number" },
+        "co2_kg_per_liter": { "type": "number" },
+        "avg_rural_speed_kmph": { "type": "number" },
+        "stop_dwell_min": { "type": "number" },
+        "whatsapp_enabled": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fuel_price_per_liter", "default_mileage_kmpl", "driver_cost_per_trip", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer delivery order with rural address details",
+      "type": "object",
+      "properties": {
+        "order_code": { "type": "string", "maxLength": 32 },
+        "customer_id": { "type": "string", "maxLength": 128 },
+        "customer_name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "pickup_location": { "type": "string", "maxLength": 200 },
+        "delivery_location": { "type": "string", "maxLength": 300 },
+        "village": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "panchayat": { "type": "string", "maxLength": 120 },
+        "tehsil": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "landmark": { "type": "string", "maxLength": 200 },
+        "nearby_location": { "type": "string", "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "instructions": { "type": "string", "maxLength": 500 },
+        "package_type": { "type": "string", "maxLength": 100 },
+        "weight_kg": { "type": "number" },
+        "quantity": { "type": "integer" },
+        "priority": { "type": "string", "enum": ["normal", "high", "urgent"] },
+        "deadline": { "type": "string", "maxLength": 20 },
+        "preferred_time": { "type": "string", "maxLength": 40 },
+        "payment_status": { "type": "string", "enum": ["pending", "paid", "cod"] },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "assigned", "in_transit", "delivered", "delayed", "failed", "returned"] },
+        "route_id": { "type": "string", "maxLength": 128 },
+        "eta_predicted": { "type": "string", "maxLength": 40 },
+        "eta_confidence": { "type": "string", "maxLength": 20 },
+        "delay_risk": { "type": "string", "enum": ["low", "medium", "high"] },
+        "delay_reasons": { "type": "string", "maxLength": 500 },
+        "proof_otp": { "type": "string", "maxLength": 12 },
+        "proof_signature": { "type": "string", "maxLength": 120000 },
+        "proof_photo_url": { "type": "string", "maxLength": 160000 },
+        "proof_notes": { "type": "string", "maxLength": 500 },
+        "delivered_at": { "type": "string", "maxLength": 64 },
+        "is_sample": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["order_code", "customer_name", "phone", "village", "lat", "lng", "weight_kg", "quantity", "priority", "status", "createdAt", "updatedAt"]
+    },
+    "Vehicle": {
+      "title": "Vehicle",
+      "description": "Fleet vehicle with weight capacity and mileage",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "registration_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "vehicle_type": { "type": "string", "maxLength": 60 },
+        "capacity_kg": { "type": "number" },
+        "mileage_kmpl": { "type": "number" },
+        "fuel_type": { "type": "string", "maxLength": 30 },
+        "status": { "type": "string", "enum": ["available", "on_route", "maintenance"] },
+        "last_maintenance_date": { "type": "string", "maxLength": 40 },
+        "next_maintenance_km": { "type": "number" },
+        "total_distance_km": { "type": "number" },
+        "is_sample": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "registration_number", "capacity_kg", "mileage_kmpl", "status", "createdAt", "updatedAt"]
+    },
+    "Driver": {
+      "title": "Driver",
+      "description": "Field delivery driver profile and optional GPS state",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "license_number": { "type": "string", "maxLength": 60 },
+        "vehicle_id": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["available", "on_route", "off_duty"] },
+        "consent_gps": { "type": "integer" },
+        "last_lat": { "type": "number" },
+        "last_lng": { "type": "number" },
+        "last_location_at": { "type": "string", "maxLength": 64 },
+        "completed_deliveries": { "type": "integer" },
+        "on_time_rate": { "type": "number" },
+        "avg_delivery_min": { "type": "number" },
+        "is_sample": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer profile with RuralFlow Reliability Score",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address_line": { "type": "string", "maxLength": 240 },
+        "village": { "type": "string", "maxLength": 120 },
+        "panchayat": { "type": "string", "maxLength": 120 },
+        "tehsil": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "landmark": { "type": "string", "maxLength": 200 },
+        "nearby_location": { "type": "string", "maxLength": 200 },
+        "instructions": { "type": "string", "maxLength": 400 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "total_orders": { "type": "integer" },
+        "successful_orders": { "type": "integer" },
+        "reliability_score": { "type": "integer" },
+        "is_sample": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "village", "lat", "lng", "reliability_score", "createdAt", "updatedAt"]
+    },
+    "Village": {
+      "title": "Village",
+      "description": "Rural address intelligence directory entry",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gram_panchayat": { "type": "string", "maxLength": 120 },
+        "tehsil": { "type": "string", "maxLength": 120 },
+        "district": { "type": "string", "maxLength": 120 },
+        "landmark": { "type": "string", "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "avg_delay_min": { "type": "number" },
+        "reliability_score": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "is_sample": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "lat", "lng", "reliability_score", "createdAt", "updatedAt"]
+    },
+    "Route": {
+      "title": "Route",
+      "description": "Optimized multi-stop delivery route",
+      "type": "object",
+      "properties": {
+        "route_code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 160 },
+        "optimization_goal": { "type": "string", "enum": ["cheapest", "fastest", "balanced", "min_distance"] },
+        "vehicle_id": { "type": "string", "maxLength": 128 },
+        "driver_id": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["planned", "active", "completed", "cancelled"] },
+        "total_distance_km": { "type": "number" },
+        "baseline_distance_km": { "type": "number" },
+        "estimated_duration_min": { "type": "number" },
+        "estimated_cost_inr": { "type": "number" },
+        "baseline_cost_inr": { "type": "number" },
+        "estimated_savings_inr": { "type": "number" },
+        "total_weight_kg": { "type": "number" },
+        "utilization_pct": { "type": "number" },
+        "stops_count": { "type": "integer" },
+        "efficiency_score": { "type": "integer" },
+        "is_sample": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["route_code", "name", "optimization_goal", "status", "total_distance_km", "estimated_cost_inr", "stops_count", "createdAt", "updatedAt"]
+    },
+    "RouteStop": {
+      "title": "RouteStop",
+      "description": "Ordered stop within a delivery route",
+      "type": "object",
+      "properties": {
+        "order_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "order_code": { "type": "string", "maxLength": 32 },
+        "customer_name": { "type": "string", "maxLength": 140 },
+        "stop_sequence": { "type": "integer" },
+        "village": { "type": "string", "maxLength": 120 },
+        "landmark": { "type": "string", "maxLength": 200 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "distance_from_prev_km": { "type": "number" },
+        "estimated_arrival": { "type": "string", "maxLength": 40 },
+        "eta_confidence": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["order_id", "stop_sequence", "village", "lat", "lng", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Operational notification for business members",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 500 },
+        "severity": { "type": "string", "enum": ["info", "warning", "success"] },
+        "target_role": { "type": "string", "maxLength": 30 },
+        "channel": { "type": "string", "maxLength": 30 },
+        "is_read": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "severity", "is_read", "createdAt"]
+    },
+    "SupportRequest": {
+      "title": "SupportRequest",
+      "description": "Support ticket submitted from a business workspace",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "category", "subject", "message", "status", "createdAt", "updatedAt"]
+    },
+    "PricingConfig": {
+      "title": "PricingConfig",
+      "description": "Configurable SaaS pricing plans",
+      "type": "object",
+      "properties": {
+        "plans": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["plans", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Workspace link for signed-in user"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII document for user"
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Business tenant workspace"
+    },
+    "/businesses/{businessId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/BusinessMember" },
+      "description": "Team members and RBAC roles for a business"
+    },
+    "/businesses/{businessId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BusinessCostSettings" },
+      "description": "Cost optimization parameters"
+    },
+    "/businesses/{businessId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Orders belonging to a business"
+    },
+    "/businesses/{businessId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/Vehicle" },
+      "description": "Fleet vehicles belonging to a business"
+    },
+    "/businesses/{businessId}/drivers/{driverId}": {
+      "schema": { "$ref": "#/entities/Driver" },
+      "description": "Drivers belonging to a business"
+    },
+    "/businesses/{businessId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customers belonging to a business"
+    },
+    "/businesses/{businessId}/villages/{villageId}": {
+      "schema": { "$ref": "#/entities/Village" },
+      "description": "Rural village directory belonging to a business"
+    },
+    "/businesses/{businessId}/routes/{routeId}": {
+      "schema": { "$ref": "#/entities/Route" },
+      "description": "Optimized routes belonging to a business"
+    },
+    "/businesses/{businessId}/routes/{routeId}/stops/{stopId}": {
+      "schema": { "$ref": "#/entities/RouteStop" },
+      "description": "Ordered stops inside a route"
+    },
+    "/businesses/{businessId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Notifications inside a business"
+    },
+    "/businesses/{businessId}/support_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/SupportRequest" },
+      "description": "Support requests inside a business"
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PricingConfig" },
+      "description": "Publicly readable pricing configuration managed by platform admin"
+    }
+  }
+}

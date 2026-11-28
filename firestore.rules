@@ -1,0 +1,484 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email.lower() == 'vandnasharma807@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Master Gate helpers for business tenants
+    function isBizMember(businessId) {
+      return isSignedIn() && exists(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function bizRole(businessId) {
+      return get(/databases/$(database)/documents/businesses/$(businessId)/members/$(request.auth.uid)).data.role;
+    }
+
+    function isBizOwner(businessId) {
+      return isBizMember(businessId) && bizRole(businessId) == 'owner';
+    }
+
+    function isBizManager(businessId) {
+      return isBizMember(businessId) && (bizRole(businessId) == 'owner' || bizRole(businessId) == 'dispatcher');
+    }
+
+    function isBizStaffOrHigher(businessId) {
+      return isBizMember(businessId) && bizRole(businessId) in ['owner', 'dispatcher', 'staff'];
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['fullName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'businessId', 'role', 'createdAt', 'updatedAt'])
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
+        && data.role in ['owner', 'dispatcher', 'driver', 'staff']
+        && (!('businessId' in data) || data.businessId == null || isValidId(data.businessId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['email', 'emailVerified', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'mobile', 'emailVerified', 'phoneVerified', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() <= 160
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 32))
+        && data.emailVerified is bool
+        && (!('phoneVerified' in data) || data.phoneVerified is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusiness(data) {
+      return data.keys().hasAll(['name', 'business_type', 'location', 'depot_lat', 'depot_lng', 'plan', 'onboarding_completed', 'onboarding_step', 'owner_id', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'business_type', 'location', 'district', 'state', 'gstin', 'address', 'depot_lat', 'depot_lng', 'plan', 'onboarding_completed', 'onboarding_step', 'owner_id', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.business_type is string && data.business_type.size() <= 120
+        && data.location is string && data.location.size() <= 140
+        && (!('district' in data) || (data.district is string && data.district.size() <= 100))
+        && (!('state' in data) || (data.state is string && data.state.size() <= 100))
+        && (!('gstin' in data) || (data.gstin is string && data.gstin.size() <= 24))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && data.depot_lat is number && data.depot_lng is number
+        && data.plan in ['free', 'growth', 'business']
+        && data.onboarding_completed is int && data.onboarding_completed >= 0 && data.onboarding_completed <= 1
+        && data.onboarding_step is int && data.onboarding_step >= 1 && data.onboarding_step <= 7
+        && isValidId(data.owner_id)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['user_id', 'full_name', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['user_id', 'full_name', 'email', 'mobile', 'role', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.user_id)
+        && data.full_name is string && data.full_name.size() >= 1 && data.full_name.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && (!('mobile' in data) || (data.mobile is string && data.mobile.size() <= 32))
+        && data.role in ['owner', 'dispatcher', 'driver', 'staff']
+        && data.status in ['active', 'suspended']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCostSettings(data) {
+      return data.keys().hasAll(['fuel_price_per_liter', 'default_mileage_kmpl', 'driver_cost_per_trip', 'updatedAt'])
+        && data.keys().hasOnly(['fuel_price_per_liter', 'default_mileage_kmpl', 'driver_cost_per_trip', 'driver_cost_per_hour', 'co2_kg_per_liter', 'avg_rural_speed_kmph', 'stop_dwell_min', 'whatsapp_enabled', 'updatedAt'])
+        && data.fuel_price_per_liter is number && data.fuel_price_per_liter > 0
+        && data.default_mileage_kmpl is number && data.default_mileage_kmpl > 0
+        && data.driver_cost_per_trip is number && data.driver_cost_per_trip >= 0
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['order_code', 'customer_name', 'phone', 'village', 'lat', 'lng', 'weight_kg', 'quantity', 'priority', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['order_code', 'customer_id', 'customer_name', 'phone', 'pickup_location', 'delivery_location', 'village', 'panchayat', 'tehsil', 'district', 'landmark', 'nearby_location', 'lat', 'lng', 'instructions', 'package_type', 'weight_kg', 'quantity', 'priority', 'deadline', 'preferred_time', 'payment_status', 'status', 'route_id', 'eta_predicted', 'eta_confidence', 'delay_risk', 'delay_reasons', 'proof_otp', 'proof_signature', 'proof_photo_url', 'proof_notes', 'delivered_at', 'is_sample', 'createdAt', 'updatedAt'])
+        && data.order_code is string && data.order_code.size() >= 1 && data.order_code.size() <= 32
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 140
+        && data.phone is string && data.phone.size() <= 32
+        && data.village is string && data.village.size() >= 1 && data.village.size() <= 120
+        && (!('panchayat' in data) || (data.panchayat is string && data.panchayat.size() <= 120))
+        && (!('tehsil' in data) || (data.tehsil is string && data.tehsil.size() <= 120))
+        && (!('district' in data) || (data.district is string && data.district.size() <= 120))
+        && (!('landmark' in data) || (data.landmark is string && data.landmark.size() <= 200))
+        && (!('delivery_location' in data) || (data.delivery_location is string && data.delivery_location.size() <= 300))
+        && (!('instructions' in data) || (data.instructions is string && data.instructions.size() <= 500))
+        && (!('proof_signature' in data) || (data.proof_signature is string && data.proof_signature.size() <= 120000))
+        && (!('proof_photo_url' in data) || (data.proof_photo_url is string && data.proof_photo_url.size() <= 160000))
+        && data.lat is number && data.lng is number
+        && data.weight_kg is number && data.weight_kg > 0
+        && data.quantity is int && data.quantity >= 1
+        && data.priority in ['normal', 'high', 'urgent']
+        && data.status in ['pending', 'confirmed', 'assigned', 'in_transit', 'delivered', 'delayed', 'failed', 'returned']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data) {
+      return data.keys().hasAll(['name', 'registration_number', 'capacity_kg', 'mileage_kmpl', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'registration_number', 'vehicle_type', 'capacity_kg', 'mileage_kmpl', 'fuel_type', 'status', 'last_maintenance_date', 'next_maintenance_km', 'total_distance_km', 'is_sample', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.registration_number is string && data.registration_number.size() >= 1 && data.registration_number.size() <= 40
+        && data.capacity_kg is number && data.capacity_kg > 0
+        && data.mileage_kmpl is number && data.mileage_kmpl > 0
+        && data.status in ['available', 'on_route', 'maintenance']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDriver(data) {
+      return data.keys().hasAll(['name', 'phone', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['user_id', 'name', 'phone', 'license_number', 'vehicle_id', 'status', 'consent_gps', 'last_lat', 'last_lng', 'last_location_at', 'completed_deliveries', 'on_time_rate', 'avg_delivery_min', 'is_sample', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 32
+        && data.status in ['available', 'on_route', 'off_duty']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['name', 'phone', 'village', 'lat', 'lng', 'reliability_score', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'phone', 'address_line', 'village', 'panchayat', 'tehsil', 'district', 'landmark', 'nearby_location', 'instructions', 'lat', 'lng', 'total_orders', 'successful_orders', 'reliability_score', 'is_sample', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.phone is string && data.phone.size() <= 32
+        && data.village is string && data.village.size() >= 1 && data.village.size() <= 120
+        && data.lat is number && data.lng is number
+        && data.reliability_score is int && data.reliability_score >= 0 && data.reliability_score <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVillage(data) {
+      return data.keys().hasAll(['name', 'lat', 'lng', 'reliability_score', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'gram_panchayat', 'tehsil', 'district', 'landmark', 'lat', 'lng', 'avg_delay_min', 'reliability_score', 'notes', 'is_sample', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.lat is number && data.lng is number
+        && data.reliability_score is int && data.reliability_score >= 0 && data.reliability_score <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoute(data) {
+      return data.keys().hasAll(['route_code', 'name', 'optimization_goal', 'status', 'total_distance_km', 'estimated_cost_inr', 'stops_count', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['route_code', 'name', 'optimization_goal', 'vehicle_id', 'vehicle_name', 'vehicle_reg', 'vehicle_capacity_kg', 'driver_id', 'driver_name', 'driver_phone', 'status', 'total_distance_km', 'baseline_distance_km', 'estimated_duration_min', 'estimated_cost_inr', 'baseline_cost_inr', 'estimated_savings_inr', 'total_weight_kg', 'utilization_pct', 'stops_count', 'efficiency_score', 'is_sample', 'completed_at', 'createdAt', 'updatedAt'])
+        && data.route_code is string && data.route_code.size() <= 32
+        && data.name is string && data.name.size() <= 160
+        && data.optimization_goal in ['cheapest', 'fastest', 'balanced', 'min_distance']
+        && data.status in ['planned', 'active', 'completed', 'cancelled']
+        && data.total_distance_km is number
+        && data.estimated_cost_inr is number
+        && data.stops_count is int
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRouteStop(data) {
+      return data.keys().hasAll(['order_id', 'stop_sequence', 'village', 'lat', 'lng', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['order_id', 'order_code', 'customer_name', 'phone', 'weight_kg', 'priority', 'deadline', 'order_status', 'instructions', 'panchayat', 'delay_risk', 'delay_reasons', 'stop_sequence', 'village', 'landmark', 'lat', 'lng', 'distance_from_prev_km', 'estimated_arrival', 'eta_confidence', 'status', 'completed_at', 'createdAt', 'updatedAt'])
+        && isValidId(data.order_id)
+        && data.stop_sequence is int && data.stop_sequence >= 1
+        && data.village is string && data.village.size() <= 120
+        && data.lat is number && data.lng is number
+        && data.status is string && data.status.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'severity', 'is_read', 'createdAt'])
+        && data.keys().hasOnly(['title', 'message', 'severity', 'target_role', 'channel', 'is_read', 'createdAt'])
+        && data.title is string && data.title.size() <= 140
+        && data.message is string && data.message.size() <= 500
+        && data.severity in ['info', 'warning', 'success']
+        && data.is_read is int && data.is_read >= 0 && data.is_read <= 1
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupportRequest(data) {
+      return data.keys().hasAll(['user_id', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['user_id', 'category', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.user_id)
+        && data.category is string && data.category.size() <= 60
+        && data.subject is string && data.subject.size() <= 160
+        && data.message is string && data.message.size() <= 2000
+        && data.status in ['open', 'in_progress', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Match Rules
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Public pricing config (readable by landing page, writable only by platform admin)
+    match /platform_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update, delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Admins registry
+    match /admins/{adminId} {
+      allow get: if isAdmin() && isValidId(adminId);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Users & Isolated PII
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isOwnerUid(userId)
+        && isValidUserProfile(incoming())
+        && incoming().role == 'owner'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && (isOwnerUid(userId) || isAdmin())
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'businessId', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && (isOwnerUid(userId) || isAdmin());
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwnerUid(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(docId) && isOwnerUid(userId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && (isOwnerUid(userId) || isAdmin())
+          && isValidUserPrivateInfo(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'phoneVerified', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwnerUid(userId) || isAdmin());
+      }
+    }
+
+    // Businesses (Tenant Root)
+    match /businesses/{businessId} {
+      allow get: if isValidId(businessId) && (isBizMember(businessId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().owner_id == request.auth.uid);
+      allow create: if isValidId(businessId) && isSignedIn()
+        && isValidBusiness(incoming())
+        && incoming().owner_id == request.auth.uid
+        && incoming().plan == 'free'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(businessId) && isValidBusiness(incoming())
+        && incoming().owner_id == existing().owner_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isBizManager(businessId) && incoming().plan == existing().plan
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'business_type', 'location', 'district', 'state', 'gstin', 'address', 'depot_lat', 'depot_lng', 'onboarding_completed', 'onboarding_step', 'updatedAt']))
+        );
+      allow delete: if isValidId(businessId) && (isBizOwner(businessId) || isAdmin());
+
+      // Business Members (RBAC)
+      match /members/{memberId} {
+        allow get: if isValidId(businessId) && isValidId(memberId) && (isOwnerUid(memberId) || isBizMember(businessId) || isAdmin());
+        allow list: if isBizManager(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(memberId) && isValidMember(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            // Owner bootstrapping their own first membership atomically with business creation
+            (isOwnerUid(memberId) && incoming().user_id == request.auth.uid && incoming().role == 'owner' && incoming().status == 'active'
+              && getAfter(/databases/$(database)/documents/businesses/$(businessId)).data.owner_id == request.auth.uid) ||
+            isBizOwner(businessId)
+          );
+        allow update: if isValidId(businessId) && isValidId(memberId) && isValidMember(incoming())
+          && incoming().user_id == existing().user_id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isBizOwner(businessId) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'full_name', 'mobile', 'updatedAt'])));
+        allow delete: if isValidId(businessId) && isValidId(memberId) && (isBizOwner(businessId) || isAdmin());
+      }
+
+      // Cost Settings
+      match /settings/{settingId} {
+        allow get: if isValidId(businessId) && isValidId(settingId) && (isBizMember(businessId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(businessId) && isValidId(settingId)
+          && (
+            isBizManager(businessId) ||
+            (isSignedIn() && getAfter(/databases/$(database)/documents/businesses/$(businessId)).data.owner_id == request.auth.uid)
+          )
+          && isValidCostSettings(incoming()) && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(settingId) && (isBizManager(businessId) || isAdmin())
+          && isValidCostSettings(incoming()) && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fuel_price_per_liter', 'default_mileage_kmpl', 'driver_cost_per_trip', 'driver_cost_per_hour', 'co2_kg_per_liter', 'avg_rural_speed_kmph', 'stop_dwell_min', 'whatsapp_enabled', 'updatedAt']);
+        allow delete: if isValidId(businessId) && isValidId(settingId) && (isBizOwner(businessId) || isAdmin());
+      }
+
+      // Orders
+      match /orders/{orderId} {
+        allow get: if isValidId(businessId) && isValidId(orderId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(orderId) && isBizStaffOrHigher(businessId)
+          && isValidOrder(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(orderId) && isValidOrder(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (existing().status != 'delivered' && isBizManager(businessId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['customer_name', 'phone', 'pickup_location', 'village', 'panchayat', 'tehsil', 'district', 'landmark', 'nearby_location', 'delivery_location', 'instructions', 'package_type', 'weight_kg', 'quantity', 'priority', 'deadline', 'preferred_time', 'payment_status', 'status', 'route_id', 'eta_predicted', 'eta_confidence', 'delay_risk', 'delay_reasons', 'delivered_at', 'updatedAt'])) ||
+            (existing().status != 'delivered' && isBizMember(businessId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'proof_otp', 'proof_signature', 'proof_photo_url', 'proof_notes', 'delivered_at', 'updatedAt']))
+          );
+        allow delete: if isValidId(businessId) && isValidId(orderId) && (isBizManager(businessId) || isAdmin());
+      }
+
+      // Vehicles
+      match /vehicles/{vehicleId} {
+        allow get: if isValidId(businessId) && isValidId(vehicleId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(vehicleId) && isBizManager(businessId)
+          && isValidVehicle(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(vehicleId) && (isBizManager(businessId) || isAdmin())
+          && isValidVehicle(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'capacity_kg', 'mileage_kmpl', 'last_maintenance_date', 'total_distance_km', 'updatedAt']);
+        allow delete: if isValidId(businessId) && isValidId(vehicleId) && (isBizManager(businessId) || isAdmin());
+      }
+
+      // Drivers
+      match /drivers/{driverId} {
+        allow get: if isValidId(businessId) && isValidId(driverId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(driverId) && isBizManager(businessId)
+          && isValidDriver(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(driverId) && isValidDriver(incoming())
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (isBizManager(businessId) && incoming().diff(existing()).affectedKeys().hasOnly(['vehicle_id', 'status', 'consent_gps', 'completed_deliveries', 'on_time_rate', 'updatedAt'])) ||
+            (isBizMember(businessId) && incoming().consent_gps == 1 && incoming().diff(existing()).affectedKeys().hasOnly(['last_lat', 'last_lng', 'last_location_at', 'consent_gps', 'updatedAt']))
+          );
+        allow delete: if isValidId(businessId) && isValidId(driverId) && (isBizManager(businessId) || isAdmin());
+      }
+
+      // Customers
+      match /customers/{customerId} {
+        allow get: if isValidId(businessId) && isValidId(customerId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(customerId) && isBizStaffOrHigher(businessId)
+          && isValidCustomer(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(customerId) && (isBizMember(businessId) || isAdmin())
+          && isValidCustomer(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'village', 'panchayat', 'landmark', 'instructions', 'total_orders', 'successful_orders', 'reliability_score', 'updatedAt']);
+        allow delete: if isValidId(businessId) && isValidId(customerId) && (isBizManager(businessId) || isAdmin());
+      }
+
+      // Villages
+      match /villages/{villageId} {
+        allow get: if isValidId(businessId) && isValidId(villageId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(villageId) && isBizStaffOrHigher(businessId)
+          && isValidVillage(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(villageId) && (isBizManager(businessId) || isAdmin())
+          && isValidVillage(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['gram_panchayat', 'tehsil', 'district', 'landmark', 'avg_delay_min', 'reliability_score', 'notes', 'updatedAt']);
+        allow delete: if isValidId(businessId) && isValidId(villageId) && (isBizManager(businessId) || isAdmin());
+      }
+
+      // Routes & Stops
+      match /routes/{routeId} {
+        allow get: if isValidId(businessId) && isValidId(routeId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(routeId) && isBizManager(businessId)
+          && isValidRoute(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(routeId) && isValidRoute(incoming())
+          && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (existing().status != 'completed' && isBizManager(businessId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'driver_id', 'driver_name', 'driver_phone', 'completed_at', 'updatedAt']))
+          );
+        allow delete: if isValidId(businessId) && isValidId(routeId) && (isBizManager(businessId) || isAdmin());
+
+        match /stops/{stopId} {
+          allow get: if isValidId(businessId) && isValidId(routeId) && isValidId(stopId) && (isBizMember(businessId) || isAdmin());
+          allow list: if isBizMember(businessId) || isAdmin();
+          allow create: if isValidId(businessId) && isValidId(routeId) && isValidId(stopId) && isBizManager(businessId)
+            && isValidRouteStop(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+          allow update: if isValidId(businessId) && isValidId(routeId) && isValidId(stopId) && (isBizMember(businessId) || isAdmin())
+            && isValidRouteStop(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'order_status', 'completed_at', 'updatedAt']);
+          allow delete: if isValidId(businessId) && isValidId(routeId) && isValidId(stopId) && (isBizManager(businessId) || isAdmin());
+        }
+      }
+
+      // Notifications
+      match /notifications/{notificationId} {
+        allow get: if isValidId(businessId) && isValidId(notificationId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(notificationId) && isBizMember(businessId)
+          && isValidNotification(incoming()) && incoming().createdAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(notificationId) && isBizMember(businessId)
+          && isValidNotification(incoming()) && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['is_read']);
+        allow delete: if isValidId(businessId) && isValidId(notificationId) && (isBizManager(businessId) || isAdmin());
+      }
+
+      // Support Requests
+      match /support_requests/{requestId} {
+        allow get: if isValidId(businessId) && isValidId(requestId) && (isBizMember(businessId) || isAdmin());
+        allow list: if isBizMember(businessId) || isAdmin();
+        allow create: if isValidId(businessId) && isValidId(requestId) && isBizMember(businessId)
+          && isValidSupportRequest(incoming())
+          && incoming().user_id == request.auth.uid
+          && incoming().status == 'open'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(businessId) && isValidId(requestId) && isAdmin()
+          && isValidSupportRequest(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isValidId(businessId) && isValidId(requestId) && (isBizOwner(businessId) || isAdmin());
+      }
+    }
+  }
+}

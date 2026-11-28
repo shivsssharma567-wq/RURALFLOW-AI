@@ -1,0 +1,6 @@
+{
+  "name": "RuralFlow AI",
+  "description": "AI-powered logistics optimization platform for rural and semi-urban India: smart order grouping, route optimization, rural address intelligence, and cost-aware delivery management.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
